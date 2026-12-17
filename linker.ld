@@ -9,8 +9,10 @@ SECTIONS
     .rodata : { *(.rodata*) }
     .data : { *(.data*) }
     .bss (NOLOAD) : {
+        . = ALIGN(4);
         __bss_start = .;
         *(.bss*) *(COMMON)
+        . = ALIGN(4);
         __bss_end = .;
     }
     . = ALIGN(16);

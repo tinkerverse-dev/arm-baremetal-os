@@ -5,6 +5,24 @@ import threading
 import time
 
 
+def expected_sum_a(steps: int) -> str:
+    acc = 0x11110000
+    mix = 0x0000A5A5
+    for s in range(1, steps + 1):
+        acc = (acc + s * 17) & 0xFFFFFFFF
+        mix ^= (s << 4)
+    return f"0x{(acc ^ mix):08X}"
+
+
+def expected_sum_b(steps: int) -> str:
+    acc = 0x22220000
+    mix = 0x00005A5A
+    for s in range(1, steps + 1):
+        acc = (acc + s * 31) & 0xFFFFFFFF
+        mix ^= (s << 8)
+    return f"0x{(acc ^ mix):08X}"
+
+
 def main() -> int:
     elf = sys.argv[1] if len(sys.argv) > 1 else "build/kernel.elf"
     cmd = [
@@ -54,6 +72,7 @@ def main() -> int:
     commands = [
         "help\n",
         "echo hello-arm\n",
+        "echo crlf-ok\r\n",
         "echx\bo backspace-ok\n",
         "ticks\n",
         "uptime\n",
@@ -64,6 +83,7 @@ def main() -> int:
         "peek 0x101f1fe0\n",
         "peek 0x101f1fe1\n",
         "peek 0xdeadbeef\n",
+        "peek xyz\n",
         "boguscmd\n",
         "halt\n",
     ]
@@ -85,7 +105,7 @@ def main() -> int:
     out = "".join(buf)
     print(out)
 
-    # Verify exact cooperative interleaving on boot
+    # Verify exact cooperative interleaving and preserved callee-saved sums on boot (3 steps)
     boot_seq = [
         "TASK_A_STEP=1",
         "TASK_B_STEP=1",
@@ -93,6 +113,8 @@ def main() -> int:
         "TASK_B_STEP=2",
         "TASK_A_STEP=3",
         "TASK_B_STEP=3",
+        f"TASK_A_DONE sum={expected_sum_a(3)}",
+        f"TASK_B_DONE sum={expected_sum_b(3)}",
         "COOP_SCHED_PASS",
     ]
     last_idx = -1
@@ -101,11 +123,25 @@ def main() -> int:
         assert idx > last_idx, f"Expected cooperative sequence marker '{item}' after index {last_idx}"
         last_idx = idx
 
+    # Verify second post-IRQ sched run (2 steps) preserves distinct register state
+    for item in (
+        f"TASK_A_DONE sum={expected_sum_a(2)}",
+        f"TASK_B_DONE sum={expected_sum_b(2)}",
+    ):
+        assert item in out, f"Missing post-IRQ cooperative checksum marker: {item}"
+
+    # Verify CRLF did not trigger an extra empty-line prompt
+    prompt_count = out.count("arm> ")
+    assert prompt_count == len(commands), (
+        f"Expected exactly {len(commands)} prompts (no CRLF double-prompt), got {prompt_count}"
+    )
+
     for marker in (
         "ARM_BAREMETAL_START",
         "ARM_TIMER_HEARTBEAT=3",
         "commands: help, info, ticks, uptime, ps, sched, mem, peek <hex>, echo <msg>, halt",
         "hello-arm",
+        "crlf-ok",
         "backspace-ok",
         "board=versatilepb cpu=cortex-a8 uart=pl011 timer=sp804 tasks=2",
         "name=worker-a state=DONE",
@@ -116,6 +152,7 @@ def main() -> int:
         "svc_sp=0x",
         "peek 0x101F1FE0=0x00000011",
         "address out of range or unaligned",
+        "invalid hex address",
         "unknown command",
         "ARM_SHELL_BYE",
     ):

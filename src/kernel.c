@@ -243,21 +243,35 @@ void task_exit(void) {
 }
 
 static void worker_a_entry(uint32_t steps) {
+    uint32_t acc = 0x11110000U;
+    uint32_t mix = 0x0000A5A5U;
     for (uint32_t s = 1U; s <= steps; s++) {
+        acc += s * 17U;
+        mix ^= (s << 4);
         uart_puts("TASK_A_STEP=");
         uart_put_u32(s);
         uart_puts("\n");
         task_yield();
     }
+    uart_puts("TASK_A_DONE sum=");
+    uart_put_hex32(acc ^ mix);
+    uart_puts("\n");
 }
 
 static void worker_b_entry(uint32_t steps) {
+    uint32_t acc = 0x22220000U;
+    uint32_t mix = 0x00005A5AU;
     for (uint32_t s = 1U; s <= steps; s++) {
+        acc += s * 31U;
+        mix ^= (s << 8);
         uart_puts("TASK_B_STEP=");
         uart_put_u32(s);
         uart_puts("\n");
         task_yield();
     }
+    uart_puts("TASK_B_DONE sum=");
+    uart_put_hex32(acc ^ mix);
+    uart_puts("\n");
 }
 
 static void sched_run_round(uint32_t steps) {
@@ -323,8 +337,10 @@ static void cmd_mem(void) {
 }
 
 void arm_irq_dispatch(void) {
-    TIMER0_INTCLR = 1U;
-    timer_ticks++;
+    if ((VIC_IRQSTATUS & (1U << 4)) != 0U) {
+        TIMER0_INTCLR = 1U;
+        timer_ticks++;
+    }
 }
 
 static void timer0_init(void) {
@@ -348,16 +364,23 @@ void kmain(void) {
     uart_puts("ARM_TIMER_HEARTBEAT=3\n");
 
     char line[128];
+    int last_was_cr = 0;
     for (;;) {
         uart_puts("arm> ");
         size_t len = 0U;
         for (;;) {
             char c = uart_getc();
+            if (c == '\n' && last_was_cr) {
+                last_was_cr = 0;
+                continue;
+            }
             if (c == '\r' || c == '\n') {
+                last_was_cr = (c == '\r');
                 uart_puts("\n");
                 line[len] = '\0';
                 break;
             }
+            last_was_cr = 0;
             if ((c == '\b' || c == 0x7FU) && len > 0U) {
                 len--;
                 continue;

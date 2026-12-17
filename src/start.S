@@ -36,7 +36,7 @@ _start:
     ldr r2, =_vectors_end
 1:
     cmp r0, r2
-    bge 2f
+    bhs 2f
     ldr r3, [r0], #4
     str r3, [r1], #4
     b 1b
@@ -55,7 +55,7 @@ _start:
     mov r2, #0
 3:
     cmp r0, r1
-    bge 4f
+    bhs 4f
     str r2, [r0], #4
     b 3b
 4:

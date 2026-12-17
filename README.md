@@ -75,7 +75,7 @@ make test-qemu
 make clean
 ```
 
-`tests/verify_qemu.py` boots `build/kernel.elf` headless on `qemu-system-arm -M versatilepb -cpu cortex-a8`, verifies exact interleaved execution between `worker-a` and `worker-b`, confirms SP804 timer IRQ heartbeats, exercises every UART shell command (including backspace editing, a second `sched` run, `mem`, and `peek 0x101f1fe0` returning PL011 Peripheral ID `0x00000011`), and asserts that unaligned or out-of-range `peek` addresses are rejected safely.
+`tests/verify_qemu.py` boots `build/kernel.elf` headless on `qemu-system-arm -M versatilepb -cpu cortex-a8`, verifies exact interleaved execution between `worker-a` and `worker-b`, confirms SP804 timer IRQ heartbeats, exercises every UART shell command (including CRLF handling, backspace editing, a second post-IRQ `sched` run with per-task callee-saved register checksums, `mem`, and `peek 0x101f1fe0` returning PL011 Peripheral ID `0x00000011`), and asserts that malformed, unaligned, or out-of-range `peek` addresses are rejected safely.
 
 ### Sample Verification Output
 
@@ -87,6 +87,8 @@ TASK_A_STEP=2
 TASK_B_STEP=2
 TASK_A_STEP=3
 TASK_B_STEP=3
+TASK_A_DONE sum=0x1111A5C3
+TASK_B_DONE sum=0x22225AE0
 COOP_SCHED_PASS switches=9
 ARM_TIMER_HEARTBEAT=3
 arm> ps
