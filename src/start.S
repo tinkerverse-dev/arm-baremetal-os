@@ -3,8 +3,11 @@
 .arm
 
 .global _start
+.global ctx_switch
+.global task_trampoline
 .extern kmain
 .extern arm_irq_dispatch
+.extern task_exit
 .extern __bss_start
 .extern __bss_end
 .extern _irq_stack_top
@@ -67,3 +70,23 @@ irq_handler_asm:
     stmfd sp!, {r0-r12, lr}
     bl arm_irq_dispatch
     ldmfd sp!, {r0-r12, pc}^
+
+/* void ctx_switch(uint32_t **old_sp, uint32_t *new_sp)
+ * Saves 10 words (r4-r12, lr) to keep 8-byte AAPCS stack alignment.
+ */
+ctx_switch:
+    stmfd sp!, {r4-r12, lr}
+    str sp, [r0]
+    mov sp, r1
+    ldmfd sp!, {r4-r12, pc}
+
+/* Entry point popped into PC for newly initialized tasks:
+ * r4 = task function pointer, r5 = uint32_t arg.
+ */
+task_trampoline:
+    mov r0, r5
+    blx r4
+    bl task_exit
+5:
+    wfi
+    b 5b

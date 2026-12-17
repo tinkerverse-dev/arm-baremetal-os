@@ -1,3 +1,4 @@
+import re
 import subprocess
 import sys
 import threading
@@ -50,7 +51,23 @@ def main() -> int:
     th.start()
 
     assert proc.stdin is not None
-    for command in ("echo hello-arm\n", "ticks\n", "info\n", "halt\n"):
+    commands = [
+        "help\n",
+        "echo hello-arm\n",
+        "echx\bo backspace-ok\n",
+        "ticks\n",
+        "uptime\n",
+        "info\n",
+        "ps\n",
+        "sched\n",
+        "mem\n",
+        "peek 0x101f1fe0\n",
+        "peek 0x101f1fe1\n",
+        "peek 0xdeadbeef\n",
+        "boguscmd\n",
+        "halt\n",
+    ]
+    for command in commands:
         assert prompt_event.wait(timeout=12.0), f"Timed out waiting for ARM shell prompt. Output:\n{''.join(buf)}"
         prompt_event.clear()
         proc.stdin.write(command)
@@ -67,8 +84,47 @@ def main() -> int:
 
     out = "".join(buf)
     print(out)
-    for marker in ("ARM_BAREMETAL_START", "ARM_TIMER_HEARTBEAT=3", "hello-arm", "ticks=", "board=versatilepb", "ARM_SHELL_BYE"):
+
+    # Verify exact cooperative interleaving on boot
+    boot_seq = [
+        "TASK_A_STEP=1",
+        "TASK_B_STEP=1",
+        "TASK_A_STEP=2",
+        "TASK_B_STEP=2",
+        "TASK_A_STEP=3",
+        "TASK_B_STEP=3",
+        "COOP_SCHED_PASS",
+    ]
+    last_idx = -1
+    for item in boot_seq:
+        idx = out.find(item)
+        assert idx > last_idx, f"Expected cooperative sequence marker '{item}' after index {last_idx}"
+        last_idx = idx
+
+    for marker in (
+        "ARM_BAREMETAL_START",
+        "ARM_TIMER_HEARTBEAT=3",
+        "commands: help, info, ticks, uptime, ps, sched, mem, peek <hex>, echo <msg>, halt",
+        "hello-arm",
+        "backspace-ok",
+        "board=versatilepb cpu=cortex-a8 uart=pl011 timer=sp804 tasks=2",
+        "name=worker-a state=DONE",
+        "name=worker-b state=DONE",
+        "canary=ok",
+        "bss=0x",
+        "irq_sp=0x",
+        "svc_sp=0x",
+        "peek 0x101F1FE0=0x00000011",
+        "address out of range or unaligned",
+        "unknown command",
+        "ARM_SHELL_BYE",
+    ):
         assert marker in out, f"Missing marker: {marker}"
+
+    assert out.count("COOP_SCHED_PASS") == 2, f"Expected 2 cooperative scheduler runs, got {out.count('COOP_SCHED_PASS')}"
+    m_ticks = re.search(r"ticks=(\d+)", out)
+    assert m_ticks and int(m_ticks.group(1)) >= 3, f"Unexpected ticks value: {out}"
+    print("arm-baremetal-os: cooperative multitasking, timer IRQ, and PL011 UART shell verified")
     return 0
 
 
