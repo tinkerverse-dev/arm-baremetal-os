@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 import subprocess
 import sys
@@ -32,6 +34,8 @@ def main() -> int:
         "-cpu",
         "cortex-a8",
         "-nographic",
+        "-audio",
+        "none",
         "-kernel",
         elf,
     ]
@@ -68,6 +72,10 @@ def main() -> int:
     th = threading.Thread(target=reader, daemon=True)
     th.start()
 
+    def snapshot_output() -> str:
+        with lock:
+            return "".join(buf)
+
     assert proc.stdin is not None
     commands = [
         "help\n",
@@ -87,22 +95,31 @@ def main() -> int:
         "boguscmd\n",
         "halt\n",
     ]
-    for command in commands:
-        assert prompt_event.wait(timeout=12.0), f"Timed out waiting for ARM shell prompt. Output:\n{''.join(buf)}"
-        prompt_event.clear()
-        proc.stdin.write(command)
-        proc.stdin.flush()
-        time.sleep(0.02)
-
-    assert bye_event.wait(timeout=8.0), f"Timed out waiting for ARM_SHELL_BYE. Output:\n{''.join(buf)}"
-    proc.terminate()
     try:
-        proc.wait(timeout=3.0)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
+        for command in commands:
+            assert prompt_event.wait(timeout=12.0), f"Timed out waiting for ARM shell prompt. Output:\n{snapshot_output()}"
+            prompt_event.clear()
+            proc.stdin.write(command)
+            proc.stdin.flush()
+            time.sleep(0.02)
 
-    out = "".join(buf)
+        assert bye_event.wait(timeout=8.0), f"Timed out waiting for ARM_SHELL_BYE. Output:\n{snapshot_output()}"
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        proc.terminate()
+        try:
+            proc.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        th.join(timeout=2.0)
+        if proc.stdout is not None:
+            proc.stdout.close()
+
+    out = snapshot_output()
     print(out)
 
     # Verify exact cooperative interleaving and preserved callee-saved sums on boot (3 steps)
