@@ -1,5 +1,8 @@
 # arm-baremetal-os
 
+[![CI](https://github.com/tinkerverse-dev/arm-baremetal-os/actions/workflows/ci.yml/badge.svg)](https://github.com/tinkerverse-dev/arm-baremetal-os/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A native ARMv7 bare-metal kernel written in ARM assembly and freestanding C11, linked for the `versatilepb` board at `0x00010000` and verified on `qemu-system-arm`. It relocates the ARM exception vector table to `0x00000000`, configures banked IRQ and SVC stacks, runs a cooperative multitasking context switcher across independent task stacks, handles periodic SP804 timer interrupts through the PL190 Vectored Interrupt Controller, and provides a diagnostic serial shell over PL011 UART0.
 
 ## Architecture
